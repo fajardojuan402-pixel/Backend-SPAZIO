@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.models.availability import Availability
 from app.models.booking import Booking
 from app.models.payment import Payment
+from app.models.rating import Rating
 from app.models.space import Space
 from app.models.user import User
 from tests.helpers import (
@@ -76,7 +77,7 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 @pytest_asyncio.fixture(autouse=True)
 async def cleanup_qa_users():
     """Tras cada test borra todo lo creado por la suite (usuarios qa_*@pytest-qa.com).
-    Orden: pagos → reservas → disponibilidades → espacios → usuarios (las FK de bookings
+    Orden: calificaciones → pagos → reservas → disponibilidades → espacios → usuarios (las FK de bookings
     no tienen ON DELETE CASCADE)."""
     yield
     async with TestingSessionLocal() as session:
@@ -86,6 +87,9 @@ async def cleanup_qa_users():
         qa_spaces = select(Space.id).where(Space.host_id.in_(qa_users))
         qa_bookings = select(Booking.id).where(
             or_(Booking.user_id.in_(qa_users), Booking.space_id.in_(qa_spaces))
+        )
+        await session.execute(
+            delete(Rating).where(Rating.booking_id.in_(qa_bookings))
         )
         await session.execute(
             delete(Payment).where(Payment.booking_id.in_(qa_bookings))
@@ -213,3 +217,29 @@ async def expire_lock(db_session):
         await db_session.commit()
 
     return _expire
+
+
+@pytest_asyncio.fixture
+async def finish_booking(db_session):
+    """Devuelve una función que traslada una reserva al pasado (ya finalizada).
+    La API no permite crear reservas pasadas, así que se ajusta directo en BD."""
+
+    async def _finish(booking_id: str, *, days_ago: int = 1):
+        start = (datetime.now(timezone.utc) - timedelta(days=days_ago)).replace(
+            minute=0, second=0, microsecond=0
+        )
+        await db_session.execute(
+            update(Booking)
+            .where(Booking.id == uuid.UUID(booking_id))
+            .values(start_time=start, end_time=start + timedelta(hours=2))
+        )
+        await db_session.commit()
+
+    return _finish
+
+
+@pytest_asyncio.fixture
+async def completed_booking(confirmed_booking, finish_booking) -> dict:
+    """Reserva CONFIRMED de `guest` en `bookable_space` (de `host`) que ya terminó."""
+    await finish_booking(confirmed_booking["id"])
+    return confirmed_booking

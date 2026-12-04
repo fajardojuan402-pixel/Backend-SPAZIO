@@ -22,6 +22,8 @@ AVAIL_URL = f"{API}/availabilities/"
 BOOKINGS_URL = f"{API}/bookings/"
 BOOKINGS_ME_URL = f"{API}/bookings/me"
 PAYMENTS_URL = f"{API}/payments/process"
+RATINGS_URL = f"{API}/ratings/"
+RATINGS_GIVEN_URL = f"{API}/ratings/me/given"
 
 EMAIL_DOMAIN = "pytest-qa.com"
 DEFAULT_PASSWORD = "Str0ngPass!"
@@ -51,6 +53,18 @@ def booking_url(booking_id) -> str:
 
 def cancel_url(booking_id) -> str:
     return f"{API}/bookings/{booking_id}/cancel"
+
+
+def booking_ratings_url(booking_id) -> str:
+    return f"{API}/ratings/booking/{booking_id}"
+
+
+def user_ratings_url(user_id) -> str:
+    return f"{API}/ratings/user/{user_id}"
+
+
+def user_rating_summary_url(user_id) -> str:
+    return f"{API}/ratings/user/{user_id}/summary"
 
 
 # --------------------------------------------------------------------------- #
@@ -169,3 +183,10 @@ def payment_payload(booking_id, simulated_status: str = "APPROVED") -> dict:
         "payment_method": "CARD",
         "simulated_status": simulated_status,
     }
+
+
+def rating_payload(booking_id, score=5, comment: str | None = "Excelente") -> dict:
+    payload = {"booking_id": str(booking_id), "score": score}
+    if comment is not None:
+        payload["comment"] = comment
+    return payload
